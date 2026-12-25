@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reaction Notifications Preview Harness</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+    :root {
+      --center-channel-bg: #ffffff;
+      --center-channel-color: #1e2430;
+      --center-channel-color-rgb: 30, 36, 48;
+      --sidebar-bg: #1e325c;
+      --sidebar-text: #eef2f8;
+      --appbar-bg: #f4f6fa;
+      --appbar-border: rgba(30, 36, 48, 0.12);
+      --button-bg: #0f766e;
+      --error-text: #b42318;
+    }
+
+    html[data-theme="dark"] {
+      --center-channel-bg: #191d24;
+      --center-channel-color: #edf2f7;
+      --center-channel-color-rgb: 237, 242, 247;
+      --sidebar-bg: #12161c;
+      --sidebar-text: #e2e8f0;
+      --appbar-bg: #14181f;
+      --appbar-border: rgba(237, 242, 247, 0.14);
+      --button-bg: #5eead4;
+      --error-text: #fda29b;
+    }
+
+    body {
+      background: var(--center-channel-bg);
+      color: var(--center-channel-color);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .qa-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #0f172a;
+      color: #f1f5f9;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .qa-bar strong { margin-inline-end: 6px; font-weight: 700; }
+    .qa-btn {
+      cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.08);
+      color: #f8fafc;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .qa-btn:hover { background: rgba(255,255,255,0.18); }
+    .qa-btn[aria-pressed="true"] { background: #0f766e; border-color: #5eead4; }
+    .qa-status { margin-inline-start: auto; font-size: 11px; color: #cbd5e1; }
+
+    .mm-shell {
+      flex: 1 1 auto;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .mm-sidebar {
+      width: 220px;
+      background: var(--sidebar-bg);
+      color: var(--sidebar-text);
+      padding: 14px 12px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mm-sidebar h2 { font-size: 14px; margin: 0 0 8px; }
+    .mm-ch {
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    .mm-ch--active { background: rgba(255,255,255,0.14); font-weight: 700; opacity: 1; }
+
+    .mm-center {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      border-inline-end: 1px solid var(--appbar-border);
+    }
+    .mm-ch-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--appbar-border);
+      flex-shrink: 0;
+    }
+    .mm-ch-header h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .mm-ch-header-btn {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--center-channel-color);
+    }
+    .mm-ch-header-btn:hover { background: rgba(var(--center-channel-color-rgb), 0.08); }
+
+    .mm-posts {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .mm-post {
+      padding: 10px 12px;
+      border: 1px solid var(--appbar-border);
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .mm-post-meta { font-weight: 700; margin-bottom: 4px; }
+    .mm-reactions { display: flex; gap: 6px; margin-top: 8px; }
+    .mm-rx {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      border: 1px solid var(--appbar-border);
+      font-size: 12px;
+    }
+
+    .mm-rhs {
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--center-channel-bg);
+      border-inline-end: 1px solid var(--appbar-border);
+      flex-shrink: 0;
+    }
+    .mm-rhs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--appbar-border);
+      flex-shrink: 0;
+    }
+    .mm-rhs-header h2 { margin: 0; font-size: 14px; font-weight: 700; }
+    .mm-rhs-body { flex: 1 1 auto; min-height: 0; }
+
+    .mm-appbar {
+      width: 48px;
+      background: var(--appbar-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 0;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .app-bar__icon {
+      cursor: pointer;
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+    }
+    .app-bar__icon:hover { background: rgba(var(--center-channel-color-rgb), 0.08); }
+    .app-bar__icon img { width: 24px; height: 24px; display: block; }
+
+    @media (max-width: 900px) {
+      .mm-sidebar, .mm-center { display: none; }
+      .mm-rhs { width: calc(100vw - 48px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="qa-bar" role="region" aria-label="Preview controls">
+    <strong>QA States:</strong>
+    <button type="button" class="qa-btn" id="btn-theme">Dark Mode</button>
+    <button type="button" class="qa-btn" id="btn-populated">Populated</button>
+    <button type="button" class="qa-btn" id="btn-loading">Loading</button>
+    <button type="button" class="qa-btn" id="btn-first-run">First Run</button>
+    <button type="button" class="qa-btn" id="btn-off">Paused (Off)</button>
+    <button type="button" class="qa-btn" id="btn-cleared">Cleared</button>
+    <button type="button" class="qa-btn" id="btn-error">Initial Error</button>
+    <button type="button" class="qa-btn" id="btn-refresh-err">Bg Error</button>
+    <button type="button" class="qa-btn" id="btn-toast">Push Live Toast</button>
+    <button type="button" class="qa-btn" id="btn-dnd" aria-pressed="false">DND: Off</button>
+    <span class="qa-status" id="qa-nav-log">Last jump: none</span>
+  </div>
+
+  <div class="mm-shell">
+    <aside class="mm-sidebar">
+      <h2>Sample Workspace</h2>
+      <div class="mm-ch mm-ch--active"># releases</div>
+      <div class="mm-ch"># product</div>
+      <div class="mm-ch"># engineering</div>
+      <div class="mm-ch">Direct Messages</div>
+      <div class="mm-ch">Reaction Notifier (Bot)</div>
+    </aside>
+
+    <main class="mm-center">
+      <header class="mm-ch-header">
+        <h1># releases</h1>
+        <div id="channel-header-mount"></div>
+      </header>
+      <div class="mm-posts">
+        <article class="mm-post">
+          <div class="mm-post-meta">Amir</div>
+          <div>Shipped v1.0.0 checklist. Ready for final smoke test before rollout.</div>
+          <div class="mm-reactions">
+            <span class="mm-rx">🚀 2</span>
+            <span class="mm-rx">👍 3</span>
+          </div>
+        </article>
+        <article class="mm-post" dir="auto">
+          <div class="mm-post-meta">Amir</div>
+          <div>گزارش امروز آماده شد، لطفا قبل از ساعت ۴ بررسی کنید.</div>
+          <div class="mm-reactions">
+            <span class="mm-rx">🔥 1</span>
+            <span class="mm-rx">❤️ 2</span>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <aside class="mm-rhs" aria-label="Right sidebar">
+      <div class="mm-rhs-header">
+        <h2>Reaction Notifications</h2>
+      </div>
+      <div class="mm-rhs-body" id="rhs-mount"></div>
+    </aside>
+
+    <nav class="mm-appbar" aria-label="App Bar">
+      <div id="appbar-mount"></div>
+    </nav>
+  </div>
+
+  <div id="root-mount"></div>
+
+  <script>
+    // Tiny deterministic React-compatible runtime so the real webapp/dist/main.js runs offline.
+    (() => {
+      const Fragment = Symbol("Fragment");
+      let currentHookIdx = 0;
+      let activeComponent = null;
+      const roots = [];
+
+      function h(type, props, ...children) {
+        const flat = [];
+        const pushChild = (c) => {
+          if (Array.isArray(c)) c.forEach(pushChild);
+          else if (c !== null && c !== undefined && c !== false && c !== true) flat.push(c);
+        };
+        children.forEach(pushChild);
+        return { type, props: props || {}, children: flat };
+      }
+
+      function getInstanceState(inst) {
+        return inst.hooks;
+      }
+
+      function runEffects(inst) {
+        const pending = inst.pendingEffects;
+        inst.pendingEffects = [];
+        for (const eff of pending) {
+          if (typeof eff.prevCleanup === "function") {
+            eff.prevCleanup();
+          }
+          eff.hook.cleanup = eff.fn();
+        }
+      }
+
+      function depsEqual(a, b) {
+        if (!a || !b || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+          if (!Object.is(a[i], b[i])) return false;
+        }
+        return true;
+      }
+
+      function renderVNode(vnode, prevInstMap, nextInstMap, pathKey) {
+        if (vnode === null || vnode === undefined || typeof vnode === "boolean") {
+          return document.createTextNode("");
+        }
+        if (typeof vnode === "string" || typeof vnode === "number") {
+          return document.createTextNode(String(vnode));
+        }
+        if (vnode.type === Fragment) {
+          const frag = document.createDocumentFragment();
+          vnode.children.forEach((ch, idx) => {
+            frag.appendChild(renderVNode(ch, prevInstMap, nextInstMap, `${pathKey}.f${idx}`));
+          });
+          return frag;
+        }
+        if (typeof vnode.type === "function") {
+          const compKey = `${pathKey}.${vnode.props.key ?? vnode.type.name ?? "c"}`;
+          const inst = prevInstMap.get(compKey) || { hooks: [], pendingEffects: [], type: vnode.type };
+          inst.type = vnode.type;
+          nextInstMap.set(compKey, inst);
+          const prevActive = activeComponent;
+          const prevIdx = currentHookIdx;
+          activeComponent = inst;
+          currentHookIdx = 0;
+          let out;
+          try {
+            out = vnode.type({ ...vnode.props, children: vnode.children });
+          } finally {
+            activeComponent = prevActive;
+            currentHookIdx = prevIdx;
+          }
+          return renderVNode(out, prevInstMap, nextInstMap, compKey);
+        }
+
+        const isSvg = vnode.type === "svg" || vnode.type === "path" || vnode.type === "circle" || vnode.type === "rect";
+        const el = isSvg
+          ? document.createElementNS("http://www.w3.org/2000/svg", vnode.type)
+          : document.createElement(vnode.type);
+
+        for (const [k, v] of Object.entries(vnode.props || {})) {
+          if (k === "key" || k === "children" || v === undefined || v === null) continue;
+          if (k === "className") {
+            el.setAttribute("class", String(v));
+          } else if (k === "style" && typeof v === "object") {
+            Object.assign(el.style, v);
+          } else if (k.startsWith("on") && typeof v === "function") {
+            el.addEventListener(k.slice(2).toLowerCase(), v);
+          } else if (k === "disabled" || k === "checked" || k === "selected") {
+            el[k] = Boolean(v);
+          } else if (isSvg) {
+            const attrName = k === "strokeWidth" ? "stroke-width" : k === "strokeLinecap" ? "stroke-linecap" : k === "strokeLinejoin" ? "stroke-linejoin" : k;
+            el.setAttribute(attrName, String(v));
+          } else {
+            el.setAttribute(k, String(v));
+          }
+        }
+        vnode.children.forEach((ch, idx) => {
+          el.appendChild(renderVNode(ch, prevInstMap, nextInstMap, `${pathKey}.${vnode.type}[${idx}]`));
+        });
+        return el;
+      }
+
+      function scheduleRender() {
+        if (scheduleRender._queued) return;
+        scheduleRender._queued = true;
+        queueMicrotask(() => {
+          scheduleRender._queued = false;
+          for (const root of roots) {
+            const nextMap = new Map();
+            const dom = renderVNode(h(root.Comp, {}), root.instMap, nextMap, "root");
+            // Cleanup unmounted instances
+            for (const [k, oldInst] of root.instMap.entries()) {
+              if (!nextMap.has(k)) {
+                for (const hk of oldInst.hooks) {
+                  if (hk && typeof hk.cleanup === "function") hk.cleanup();
+                }
+              }
+            }
+            root.instMap = nextMap;
+            root.container.innerHTML = "";
+            root.container.appendChild(dom);
+            for (const inst of nextMap.values()) {
+              runEffects(inst);
+            }
+          }
+        });
+      }
+
+      globalThis.React = {
+        Fragment,
+        createElement: h,
+        useState(init) {
+          const inst = activeComponent;
+          const idx = currentHookIdx++;
+          const hooks = getInstanceState(inst);
+          if (!(idx in hooks)) {
+            hooks[idx] = { value: typeof init === "function" ? init() : init };
+          }
+          const setState = (next) => {
+            const val = typeof next === "function" ? next(hooks[idx].value) : next;
+            if (!Object.is(val, hooks[idx].value)) {
+              hooks[idx].value = val;
+              scheduleRender();
+            }
+          };
+          return [hooks[idx].value, setState];
+        },
+        useEffect(fn, deps) {
+          const inst = activeComponent;
+          const idx = currentHookIdx++;
+          const hooks = getInstanceState(inst);
+          const prev = hooks[idx];
+          if (!prev || !depsEqual(prev.deps, deps)) {
+            const hook = { deps: deps ? [...deps] : null, cleanup: prev ? prev.cleanup : null };
+            hooks[idx] = hook;
+            inst.pendingEffects.push({ fn, hook, prevCleanup: prev ? prev.cleanup : null });
+          }
+        },
+      };
+
+      globalThis.__mountPreview = (Comp, container) => {
+        roots.push({ Comp, container, instMap: new Map() });
+        scheduleRender();
+      };
+    })();
+  </script>
+
+  <script>
+    const now = Date.now();
+    const SAMPLE_ITEMS = [
+      {
+        id: "rx-1",
+        post_id: "p1",
+        channel_id: "ch-releases",
+        channel_name: "releases",
+        channel_display_name: "releases",
+        channel_type: "O",
+        team_name: "core",
+        permalink: "/core/pl/p1",
+        reactor_id: "u-sara",
+        reactor_username: "sara",
+        reactor_display_name: "Sara Rahimi",
+        emoji_name: "rocket",
+        custom_emoji_id: "",
+        post_snippet: "Shipped v1.0.0 checklist. Ready for final smoke test before rollout.",
+        created_at: now - 45_000,
+        read: false,
+        withdrawn: false,
+      },
+      {
+        id: "rx-2",
+        post_id: "p2",
+        channel_id: "ch-product",
+        channel_name: "product",
+        channel_display_name: "product",
+        channel_type: "O",
+        team_name: "core",
+        permalink: "/core/pl/p2",
+        reactor_id: "u-mahan",
+        reactor_username: "mahan",
+        reactor_display_name: "Mahan Kiani",
+        emoji_name: "fire",
+        custom_emoji_id: "",
+        post_snippet: "گزارش امروز آماده شد، لطفا قبل از ساعت ۴ بررسی کنید.",
+        created_at: now - 8 * 60_000,
+        read: false,
+        withdrawn: false,
+      },
+      {
+        id: "rx-3",
+        post_id: "p3",
+        channel_id: "ch-eng",
+        channel_name: "engineering",
+        channel_display_name: "engineering",
+        channel_type: "O",
+        team_name: "core",
+        permalink: "/core/pl/p3",
+        reactor_id: "u-alex",
+        reactor_username: "alex",
+        reactor_display_name: "Alex Chen",
+        emoji_name: "custom_ship",
+        custom_emoji_id: "missing-demo-id",
+        post_snippet: "Benchmarks confirm zero lock contention under burst load.",
+        created_at: now - 42 * 60_000,
+        read: true,
+        withdrawn: false,
+      },
+      {
+        id: "rx-4",
+        post_id: "p4",
+        channel_id: "ch-dm",
+        channel_name: "dm",
+        channel_display_name: "Direct Message",
+        channel_type: "D",
+        team_name: "core",
+        permalink: "/core/pl/p4",
+        reactor_id: "u-dana",
+        reactor_username: "dana",
+        reactor_display_name: "Dana Park",
+        emoji_name: "heart",
+        custom_emoji_id: "",
+        post_snippet: "Thanks for reviewing the incident writeup!",
+        created_at: now - 3 * 3600_000,
+        read: true,
+        withdrawn: true,
+      },
+    ];
+
+    let mockMode = "populated";
+    const mockReduxState = {
+      entities: {
+        users: { currentUserId: "me", statuses: { me: "online" } },
+        channels: { currentChannelId: "ch-other" },
+        preferences: { myPreferences: {} },
+      },
+    };
+
+    window.WebappUtils = {
+      browserHistory: {
+        push(p) {
+          document.getElementById("qa-nav-log").textContent = `Last jump: ${p}`;
+        },
+      },
+    };
+
+    const origFetch = globalThis.fetch.bind(globalThis);
+    globalThis.fetch = async (url, opts) => {
+      if (String(url).includes("/api/v1/inbox/read")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => {
+            const body = JSON.parse(opts.body || "{}");
+            const items = window.__mmReactionNotifyPreview.store.getSnapshot().items.map((it) =>
+              body.all || it.id === body.id ? { ...it, read: true } : it,
+            );
+            return { items, unread_count: items.filter((i) => !i.read && !i.withdrawn).length };
+          },
+        };
+      }
+      if (String(url).includes("/api/v1/inbox/clear")) {
+        return { ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) };
+      }
+      if (String(url).includes("/api/v1/inbox")) {
+        if (mockMode === "error") {
+          return { ok: false, status: 500, headers: new Headers() };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: SAMPLE_ITEMS.map((x) => ({ ...x })),
+            unread_count: SAMPLE_ITEMS.filter((i) => !i.read && !i.withdrawn).length,
+          }),
+        };
+      }
+      return origFetch(url, opts);
+    };
+
+    const registered = {};
+    window.registerPlugin = (id, plugin) => {
+      registered.id = id;
+      registered.plugin = plugin;
+      plugin.initialize(
+        {
+          registerUserSettings: () => {},
+          registerRightHandSidebarComponent: (Comp) => {
+            window.__mountPreview(Comp, document.getElementById("rhs-mount"));
+            return { toggleRHSPlugin: { type: "TOGGLE_RHS" } };
+          },
+          registerAppBarComponent: (iconUrl, onClick, tooltip) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.id = "app-bar-icon-com.vahedi.reaction-notify";
+            btn.className = "app-bar__icon";
+            btn.setAttribute("aria-label", tooltip);
+            btn.title = tooltip;
+            const img = document.createElement("img");
+            img.src = "/public/app-bar-icon.svg";
+            img.alt = "";
+            btn.appendChild(img);
+            btn.addEventListener("click", onClick);
+            document.getElementById("appbar-mount").appendChild(btn);
+          },
+          registerChannelHeaderButtonAction: (IconComp, onClick, _dd, tooltip) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "mm-ch-header-btn";
+            btn.setAttribute("aria-label", tooltip);
+            btn.title = tooltip;
+            btn.addEventListener("click", onClick);
+            window.__mountPreview(IconComp, btn);
+            document.getElementById("channel-header-mount").appendChild(btn);
+          },
+          registerRootComponent: (Comp) => {
+            window.__mountPreview(Comp, document.getElementById("root-mount"));
+          },
+          registerWebSocketEventHandler: () => {},
+          registerReconnectHandler: () => {},
+        },
+        {
+          getState: () => mockReduxState,
+          dispatch: () => {},
+        },
+      );
+    };
+  </script>
+  <script src="/webapp/dist/main.js"></script>
+  <script>
+    let toastSeq = 1;
+    document.getElementById("btn-theme").addEventListener("click", (e) => {
+      const html = document.documentElement;
+      const isDark = html.dataset.theme === "dark";
+      html.dataset.theme = isDark ? "light" : "dark";
+      e.target.textContent = isDark ? "Dark Mode" : "Light Mode";
+    });
+    document.getElementById("btn-populated").addEventListener("click", () => {
+      mockMode = "populated";
+      mockReduxState.entities.preferences.myPreferences = {};
+      window.__mmReactionNotifyPreview.setState({
+        items: SAMPLE_ITEMS.map((x) => ({ ...x })),
+        unreadCount: 2,
+        hasLoaded: true,
+        loading: false,
+        error: null,
+        refreshError: null,
+        cleared: false,
+        filter: "all",
+      });
+    });
+    document.getElementById("btn-loading").addEventListener("click", () => {
+      window.__mmReactionNotifyPreview.setState({
+        items: [],
+        unreadCount: 0,
+        hasLoaded: false,
+        loading: true,
+        error: null,
+        refreshError: null,
+      });
+    });
+    document.getElementById("btn-first-run").addEventListener("click", () => {
+      mockReduxState.entities.preferences.myPreferences = {};
+      window.__mmReactionNotifyPreview.setState({
+        items: [],
+        unreadCount: 0,
+        hasLoaded: true,
+        loading: false,
+        error: null,
+        refreshError: null,
+        cleared: false,
+      });
+    });
+    document.getElementById("btn-off").addEventListener("click", () => {
+      mockReduxState.entities.preferences.myPreferences = {
+        "pp_com.vahedi.reaction-notify--delivery_mode": { value: "off" },
+      };
+      window.__mmReactionNotifyPreview.setState({
+        items: [],
+        unreadCount: 0,
+        hasLoaded: true,
+        loading: false,
+        error: null,
+        refreshError: null,
+        cleared: false,
+      });
+    });
+    document.getElementById("btn-cleared").addEventListener("click", () => {
+      window.__mmReactionNotifyPreview.setState({
+        items: [],
+        unreadCount: 0,
+        hasLoaded: true,
+        loading: false,
+        error: null,
+        refreshError: null,
+        cleared: true,
+        toasts: [],
+      });
+    });
+    document.getElementById("btn-error").addEventListener("click", () => {
+      mockMode = "error";
+      window.__mmReactionNotifyPreview.setState({
+        items: [],
+        unreadCount: 0,
+        hasLoaded: false,
+        loading: false,
+        error: "Server could not load reaction notifications. Retry in a moment.",
+        refreshError: null,
+      });
+    });
+    document.getElementById("btn-refresh-err").addEventListener("click", () => {
+      window.__mmReactionNotifyPreview.setState({
+        items: SAMPLE_ITEMS.map((x) => ({ ...x })),
+        unreadCount: 2,
+        hasLoaded: true,
+        loading: false,
+        error: null,
+        refreshError: "Could not refresh inbox. Showing last loaded reactions.",
+      });
+    });
+    document.getElementById("btn-toast").addEventListener("click", () => {
+      const id = `live-${toastSeq++}`;
+      window.__mmReactionNotifyPreview.pushEvent({
+        data: {
+          item: {
+            id,
+            post_id: `p-${id}`,
+            channel_id: "ch-releases",
+            channel_name: "releases",
+            channel_display_name: "releases",
+            channel_type: "O",
+            team_name: "core",
+            permalink: `/core/pl/p-${id}`,
+            reactor_id: "u-nima",
+            reactor_username: "nima",
+            reactor_display_name: "Nima Jalali",
+            emoji_name: "tada",
+            custom_emoji_id: "",
+            post_snippet: "Release verified cleanly across staging and prod!",
+            created_at: Date.now(),
+            read: false,
+            withdrawn: false,
+          },
+          unread_count: window.__mmReactionNotifyPreview.store.getSnapshot().unreadCount + 1,
+          show_toast: true,
+        },
+      });
+    });
+    document.getElementById("btn-dnd").addEventListener("click", (e) => {
+      const isDnd = mockReduxState.entities.users.statuses.me === "dnd";
+      mockReduxState.entities.users.statuses.me = isDnd ? "online" : "dnd";
+      e.target.setAttribute("aria-pressed", String(!isDnd));
+      e.target.textContent = isDnd ? "DND: Off" : "DND: On";
+    });
+  </script>
+</body>
+</html>

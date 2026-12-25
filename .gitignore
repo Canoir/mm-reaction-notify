@@ -1,0 +1,7 @@
+dist/
+server/dist/
+webapp/dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.tar.gz
