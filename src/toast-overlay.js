@@ -20,7 +20,9 @@ function ToastCard({ item, basePath, onDismiss, onJump }) {
       ? "Direct Message"
       : item.channel_type === "G"
         ? "Group Message"
-        : `#${item.channel_display_name || item.channel_name || "channel"}`;
+        : item.channel_type === "T"
+          ? item.channel_display_name || "Test Preview"
+          : `#${item.channel_display_name || item.channel_name || "channel"}`;
 
   return h(
     "div",
@@ -110,6 +112,10 @@ export function createToastOverlay({ inboxStore, basePath }) {
       inboxStore.dismissToast(item.id);
       if (!item.read && !item.withdrawn) {
         inboxStore.markRead({ id: item.id });
+      }
+      if (item.is_test && !item.permalink) {
+        inboxStore.setNotice("Test notification verified and marked as read.");
+        return;
       }
       navigateToPermalink(item.permalink, basePath);
     };

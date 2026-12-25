@@ -345,6 +345,116 @@ func (p *Plugin) handleReactionRemoved(reaction *model.Reaction) {
 	)
 }
 
+// TestNotificationResult reports the outcome of a user-initiated self-test notification.
+type TestNotificationResult struct {
+	SentInApp   bool        `json:"sent_in_app"`
+	SentDM      bool        `json:"sent_dm"`
+	Message     string      `json:"message"`
+	Items       []InboxItem `json:"items"`
+	UnreadCount int         `json:"unread_count"`
+}
+
+func (p *Plugin) sendTestNotification(userID string) (*TestNotificationResult, error) {
+	prefs := DefaultUserPrefs()
+	if rawPrefs, appErr := p.API.GetPreferencesForUser(userID); appErr == nil {
+		prefs = ResolveUserPrefs(rawPrefs)
+	}
+
+	inbox, err := p.store.GetInbox(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &TestNotificationResult{
+		Items:       inbox.Items,
+		UnreadCount: countUnread(inbox.Items),
+	}
+
+	if !prefs.IsEnabled() {
+		result.Message = "Reaction notifications are currently off. Enable In-App or Bot DM in Settings > Reaction Notifications to test."
+		return result, nil
+	}
+
+	snippet := ""
+	if prefs.ShowSnippet {
+		snippet = "This is a sample reaction notification to verify your settings."
+	}
+
+	if prefs.WantsInApp() {
+		item := InboxItem{
+			ID:                 model.NewId(),
+			PostID:             "",
+			ChannelID:          "reaction-notify-test",
+			ChannelName:        "test-preview",
+			ChannelDisplayName: "Test Preview",
+			ChannelType:        "T",
+			Permalink:          "",
+			ReactorID:          p.botUserID,
+			ReactorUsername:    BotUsername,
+			ReactorDisplayName: BotDisplayName,
+			EmojiName:          "tada",
+			PostSnippet:        snippet,
+			CreatedAt:          p.nowMs(),
+			Read:               false,
+			IsTest:             true,
+		}
+		updated, prepErr := p.store.PrependInboxItem(userID, item)
+		if prepErr != nil {
+			return nil, prepErr
+		}
+		result.SentInApp = true
+		result.Items = updated.Items
+		result.UnreadCount = countUnread(updated.Items)
+
+		p.API.PublishWebSocketEvent(
+			WSEventReactionNotified,
+			map[string]any{
+				"item":         item.ToMap(),
+				"unread_count": result.UnreadCount,
+				"show_toast":   prefs.ShowToast,
+				"is_test":      true,
+			},
+			&model.WebsocketBroadcast{UserId: userID},
+		)
+	}
+
+	if prefs.WantsDM() && p.botUserID != "" {
+		dmChannel, appErr := p.API.GetDirectChannel(p.botUserID, userID)
+		if appErr != nil || dmChannel == nil {
+			return nil, fmt.Errorf("open test dm channel: %s", safeAppErr(appErr))
+		}
+		var b strings.Builder
+		b.WriteString(":tada: **Reaction Notifier** (Test) reacted to your sample message")
+		if safe := SanitizeBlockquote(snippet); safe != "" {
+			fmt.Fprintf(&b, "\n> %s", safe)
+		}
+		b.WriteString("\nAdjust delivery anytime in **Settings > Reaction Notifications**.")
+		if _, postErr := p.API.CreatePost(&model.Post{
+			UserId:    p.botUserID,
+			ChannelId: dmChannel.Id,
+			Message:   b.String(),
+		}); postErr != nil {
+			return nil, fmt.Errorf("create test dm post: %s", postErr.Error())
+		}
+		result.SentDM = true
+	}
+
+	switch {
+	case result.SentInApp && result.SentDM:
+		result.Message = "Test notification added to inbox and sent via Reaction Notifier DM."
+	case result.SentInApp && !prefs.ShowToast:
+		result.Message = "Test notification added to inbox (pop-up toasts are turned off in Settings)."
+	case result.SentInApp:
+		result.Message = "Test notification sent."
+	case result.SentDM:
+		result.Message = "Test Bot DM sent. Check your Reaction Notifier direct messages."
+	default:
+		result.Message = "Could not deliver test notification with current settings."
+	}
+
+	return result, nil
+}
+
 func safeAppErr(err *model.AppError) string {
 	if err == nil {
 		return "unknown error"

@@ -34,6 +34,7 @@ type InboxItem struct {
 	CreatedAt          int64  `json:"created_at"`
 	Read               bool   `json:"read"`
 	Withdrawn          bool   `json:"withdrawn,omitempty"`
+	IsTest             bool   `json:"is_test,omitempty"`
 }
 
 // InboxState holds a user's bounded newest-first list of reaction notifications.
@@ -94,6 +95,10 @@ func dmBurstKey(recipientID, postID string) string {
 	return "dmb:" + shortHash(recipientID, postID)
 }
 
+func testCooldownKey(userID string) string {
+	return "tst:" + userID
+}
+
 func countUnread(items []InboxItem) int {
 	n := 0
 	for _, item := range items {
@@ -118,6 +123,23 @@ func (s *Store) TryClaimDedupe(postID, reactorID, emojiName string) (bool, error
 	)
 	if appErr != nil {
 		return false, fmt.Errorf("dedupe kv set: %w", appErr)
+	}
+	return ok, nil
+}
+
+// TryClaimTestCooldown atomically enforces a short per-user cooldown on self-test notifications.
+func (s *Store) TryClaimTestCooldown(userID string) (bool, error) {
+	ok, appErr := s.api.KVSetWithOptions(
+		testCooldownKey(userID),
+		[]byte("1"),
+		model.PluginKVSetOptions{
+			Atomic:          true,
+			OldValue:        nil,
+			ExpireInSeconds: TestCooldownSeconds,
+		},
+	)
+	if appErr != nil {
+		return false, fmt.Errorf("test cooldown kv set: %w", appErr)
 	}
 	return ok, nil
 }
@@ -304,5 +326,6 @@ func (item InboxItem) ToMap() map[string]any {
 		"created_at":           item.CreatedAt,
 		"read":                 item.Read,
 		"withdrawn":            item.Withdrawn,
+		"is_test":              item.IsTest,
 	}
 }

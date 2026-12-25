@@ -65,7 +65,9 @@ function ReactionRow({ item, basePath, onJump, onMarkRead }) {
       ? "Direct Message"
       : item.channel_type === "G"
         ? "Group Message"
-        : `#${item.channel_display_name || item.channel_name || "channel"}`;
+        : item.channel_type === "T"
+          ? item.channel_display_name || "Test Preview"
+          : `#${item.channel_display_name || item.channel_name || "channel"}`;
 
   const rowClass = [
     "mmrn-row",
@@ -116,6 +118,9 @@ function ReactionRow({ item, basePath, onJump, onMarkRead }) {
                   h("span", { className: "mmrn-status-dot", "aria-hidden": "true" }),
                   "Unread",
                 )
+              : null,
+            item.is_test
+              ? h("span", { className: "mmrn-status-tag mmrn-status-tag--test" }, "Test")
               : null,
             item.withdrawn
               ? h("span", { className: "mmrn-status-tag mmrn-status-tag--removed" }, "Removed")
@@ -170,6 +175,10 @@ export function createRhsPanel({ inboxStore, getReduxState, basePath }) {
     const handleJump = (item) => {
       if (!item.read && !item.withdrawn) {
         inboxStore.markRead({ id: item.id });
+      }
+      if (item.is_test && !item.permalink) {
+        inboxStore.setNotice("Test notification verified and marked as read.");
+        return;
       }
       navigateToPermalink(item.permalink, basePath);
     };
@@ -229,6 +238,16 @@ export function createRhsPanel({ inboxStore, getReduxState, basePath }) {
           { className: "mmrn-state-text" },
           "New reactions added to your messages will appear here.",
         ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "mmrn-state-btn mmrn-state-btn--primary",
+            disabled: snap.testing,
+            onClick: () => inboxStore.sendTest(),
+          },
+          snap.testing ? "Sending..." : "Send test notification",
+        ),
       );
     } else if (snap.items.length === 0) {
       const isOff = prefs.deliveryMode === DELIVERY_MODES.OFF;
@@ -247,6 +266,18 @@ export function createRhsPanel({ inboxStore, getReduxState, basePath }) {
             ? "Open Settings > Reaction Notifications to turn on In-App Inbox or Bot DM alerts."
             : "When a teammate reacts to one of your messages, it appears here with a quick link to the post.",
         ),
+        !isOff
+          ? h(
+              "button",
+              {
+                type: "button",
+                className: "mmrn-state-btn mmrn-state-btn--primary",
+                disabled: snap.testing,
+                onClick: () => inboxStore.sendTest(),
+              },
+              snap.testing ? "Sending..." : "Send test notification",
+            )
+          : null,
       );
     } else if (visibleItems.length === 0 && snap.filter === "unread") {
       bodyNode = h(
@@ -340,6 +371,21 @@ export function createRhsPanel({ inboxStore, getReduxState, basePath }) {
             {
               type: "button",
               className: "mmrn-action-btn",
+              disabled: snap.testing || snap.mutating,
+              "aria-label": "Send test reaction notification",
+              title: "Send a sample reaction notification to yourself",
+              onClick: () => {
+                setConfirmClear(false);
+                inboxStore.sendTest();
+              },
+            },
+            snap.testing ? "Sending..." : "Test",
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "mmrn-action-btn",
               disabled: snap.unreadCount === 0 || snap.mutating,
               onClick: () => {
                 setConfirmClear(false);
@@ -361,6 +407,23 @@ export function createRhsPanel({ inboxStore, getReduxState, basePath }) {
           ),
         ),
       ),
+      snap.notice
+        ? h(
+            "div",
+            { className: "mmrn-inline-notice", role: "status", "aria-live": "polite" },
+            h("span", null, snap.notice),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "mmrn-notice-close",
+                "aria-label": "Dismiss message",
+                onClick: () => inboxStore.clearNotice(),
+              },
+              "OK",
+            ),
+          )
+        : null,
       snap.refreshError
         ? h(
             "div",

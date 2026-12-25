@@ -317,6 +317,64 @@ test("ReactionInboxStore preserves loaded items on background error and handles 
   assert.equal(store.getSnapshot().cleared, true);
 });
 
+test("ReactionInboxStore.sendTest enqueues test toast, deduplicates WS echo, and keeps rows on 429", async () => {
+  let fail429 = false;
+  const testItem = {
+    id: "test-1",
+    post_id: "",
+    channel_id: "reaction-notify-test",
+    channel_type: "T",
+    channel_display_name: "Test Preview",
+    emoji_name: "tada",
+    read: false,
+    is_test: true,
+  };
+  const api = {
+    getInbox: async () => ({ items: [], unread_count: 0 }),
+    markRead: async () => ({ items: [], unread_count: 0 }),
+    clearInbox: async () => ({ items: [], unread_count: 0 }),
+    sendTest: async () => {
+      if (fail429) {
+        throw new Error("Rate limited. Try again in 5s.");
+      }
+      return {
+        sent_in_app: true,
+        sent_dm: false,
+        message: "Test notification sent.",
+        items: [testItem],
+        unread_count: 1,
+      };
+    },
+  };
+
+  const store = new ReactionInboxStore(api, () => ({
+    entities: {
+      users: { currentUserId: "u1", statuses: { u1: "online" } },
+      channels: { currentChannelId: "c1" },
+      preferences: { myPreferences: {} },
+    },
+  }));
+
+  await store.sendTest();
+  assert.equal(store.getSnapshot().items.length, 1);
+  assert.equal(store.getSnapshot().items[0].is_test, true);
+  assert.equal(store.getSnapshot().toasts.length, 1);
+  assert.equal(store.getSnapshot().notice, "Test notification sent.");
+
+  // Matching WS echo must not duplicate item or toast
+  store.handleIncomingReaction({
+    data: { item: testItem, unread_count: 1, show_toast: true, is_test: true },
+  });
+  assert.equal(store.getSnapshot().items.length, 1);
+  assert.equal(store.getSnapshot().toasts.length, 1);
+
+  // Cooldown 429 preserves rows and sets inline error
+  fail429 = true;
+  await store.sendTest();
+  assert.equal(store.getSnapshot().items.length, 1);
+  assert.match(store.getSnapshot().refreshError, /5s/);
+});
+
 function blendOver(fgHex, fgAlpha, bgHex) {
   const [fr, fg, fb] = hexToRgb(fgHex);
   const [br, bg, bb] = hexToRgb(bgHex);

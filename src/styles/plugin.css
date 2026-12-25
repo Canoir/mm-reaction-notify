@@ -206,6 +206,40 @@ body.theme--dark .mmrn-toast-stack,
   background: var(--mmrn-hover);
 }
 
+/* Calm inline confirmation notice (e.g. self-test result) */
+.mmrn-inline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--mmrn-accent-soft);
+  border-bottom: 1px solid var(--mmrn-border);
+  color: var(--mmrn-fg);
+  font-size: 12px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+.mmrn-notice-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--mmrn-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mmrn-accent-fg);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mmrn-notice-close:hover:not(:disabled) {
+  background: var(--mmrn-hover);
+}
+
 /* Scrollable body */
 .mmrn-body {
   flex: 1 1 auto;
@@ -360,7 +394,8 @@ body.theme--dark .mmrn-toast-stack,
   flex-shrink: 0;
 }
 
-.mmrn-status-tag--removed {
+.mmrn-status-tag--removed,
+.mmrn-status-tag--test {
   color: var(--mmrn-muted);
   font-weight: 600;
 }
@@ -633,6 +668,7 @@ html[data-mmrn-unread] .app-bar__icon[aria-label*="Reaction Notifications"]::aft
   .mmrn-tab,
   .mmrn-action-btn,
   .mmrn-retry-btn,
+  .mmrn-notice-close,
   .mmrn-state-btn,
   .mmrn-row-mark-btn,
   .mmrn-toast-close {

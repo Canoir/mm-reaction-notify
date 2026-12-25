@@ -138,5 +138,7 @@ export function createApiClient(deps = {}) {
       ),
     clearInbox: () =>
       requestJson(pluginUrl("/api/v1/inbox/clear"), { method: "POST", body: "{}" }, deps),
+    sendTest: () =>
+      requestJson(pluginUrl("/api/v1/inbox/test"), { method: "POST", body: "{}" }, deps),
   };
 }

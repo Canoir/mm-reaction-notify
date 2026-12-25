@@ -50,10 +50,11 @@ node --test tests/webapp.test.mjs
 node scripts/build.mjs
 ```
 
-The release tarball is written to `dist/com.vahedi.reaction-notify-1.0.0.tar.gz`. Upload it via **System Console > Plugin Management** (requires `EnableUploads: true` and `EnableBotAccountCreation: true`).
+The release tarball is written to `dist/com.vahedi.reaction-notify-1.0.1.tar.gz`. Upload it via **System Console > Plugin Management** (requires `EnableUploads: true` and `EnableBotAccountCreation: true`).
 
 ## HTTP API (Authenticated, Per-User Scoped)
 
 - `GET /plugins/com.vahedi.reaction-notify/api/v1/inbox` returns `{ items, unread_count, prefs }`.
 - `POST /plugins/com.vahedi.reaction-notify/api/v1/inbox/read` marks `{ id }` or `{ all: true }` read (requires `X-Requested-With: XMLHttpRequest`).
 - `POST /plugins/com.vahedi.reaction-notify/api/v1/inbox/clear` clears the caller's inbox (requires `X-Requested-With: XMLHttpRequest`).
+- `POST /plugins/com.vahedi.reaction-notify/api/v1/inbox/test` sends a rate-limited (5s cooldown) self-test notification matching the caller's current Settings (requires `X-Requested-With: XMLHttpRequest`).

@@ -21,8 +21,9 @@ const (
 	MaxInboxItems = 50
 
 	// TTLs and coalescing windows.
-	InboxTTLSeconds   = 30 * 24 * 3600 // 30 days
-	DedupeTTLSeconds  = 5 * 60         // 5 minutes toggle-spam suppression
-	DMBurstTTLSeconds = 15 * 60        // 15 minutes burst state retention
-	DMBurstWindowMs   = 2 * 60 * 1000  // 2 minutes coalescing window per post
+	InboxTTLSeconds     = 30 * 24 * 3600 // 30 days
+	DedupeTTLSeconds    = 5 * 60         // 5 minutes toggle-spam suppression
+	DMBurstTTLSeconds   = 15 * 60        // 15 minutes burst state retention
+	DMBurstWindowMs     = 2 * 60 * 1000  // 2 minutes coalescing window per post
+	TestCooldownSeconds = 5              // 5 seconds per-user self-test rate limit
 )

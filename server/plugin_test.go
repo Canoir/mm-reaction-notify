@@ -505,6 +505,115 @@ func TestServeHTTPUnavailableWhenStoreNil(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
+func TestHTTPTestNotificationModesAndCooldown(t *testing.T) {
+	t0 := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+
+	t.Run("in_app mode and 5s cooldown", func(t *testing.T) {
+		p, api, _, _ := newTestPlugin(t, t0)
+		api.On("GetPreferencesForUser", "u-inapp").Return([]model.Preference{}, nil)
+		api.On("PublishWebSocketEvent", WSEventReactionNotified, mock.Anything, &model.WebsocketBroadcast{UserId: "u-inapp"}).Return()
+
+		// Auth & CSRF guards
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/inbox/test", nil)
+		p.ServeHTTP(nil, rec, req)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/inbox/test", nil)
+		req.Header.Set("Mattermost-User-Id", "u-inapp")
+		p.ServeHTTP(nil, rec, req)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+
+		// First test succeeds
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/inbox/test", nil)
+		req.Header.Set("Mattermost-User-Id", "u-inapp")
+		req.Header.Set("X-Requested-With", "XMLHttpRequest")
+		p.ServeHTTP(nil, rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code)
+		var res TestNotificationResult
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &res))
+		assert.True(t, res.SentInApp)
+		assert.False(t, res.SentDM)
+		assert.Equal(t, 1, res.UnreadCount)
+		require.Len(t, res.Items, 1)
+		assert.True(t, res.Items[0].IsTest)
+		assert.Equal(t, "", res.Items[0].Permalink)
+		api.AssertNotCalled(t, "CreatePost", mock.Anything)
+		api.AssertNumberOfCalls(t, "PublishWebSocketEvent", 1)
+
+		// Immediate second call hits 429 cooldown
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPost, "/api/v1/inbox/test", nil)
+		req.Header.Set("Mattermost-User-Id", "u-inapp")
+		req.Header.Set("X-Requested-With", "XMLHttpRequest")
+		p.ServeHTTP(nil, rec, req)
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+		assert.Equal(t, "5", rec.Header().Get("Retry-After"))
+	})
+
+	t.Run("dm only mode respects privacy mode", func(t *testing.T) {
+		p, api, _, _ := newTestPlugin(t, t0)
+		api.On("GetPreferencesForUser", "u-dm").Return([]model.Preference{
+			makePref(PrefDeliveryMode, DeliveryDM),
+			makePref(PrefShowSnippet, SnippetHide),
+		}, nil)
+		api.On("GetDirectChannel", "bot-id", "u-dm").Return(&model.Channel{Id: "dm-1"}, nil)
+		var dmMsg string
+		api.On("CreatePost", mock.AnythingOfType("*model.Post")).Return(
+			func(post *model.Post) *model.Post {
+				dmMsg = post.Message
+				cp := post.Clone()
+				cp.Id = "dm-test-1"
+				return cp
+			},
+			func(post *model.Post) *model.AppError { return nil },
+		)
+
+		res, err := p.sendTestNotification("u-dm")
+		require.NoError(t, err)
+		assert.False(t, res.SentInApp)
+		assert.True(t, res.SentDM)
+		assert.Equal(t, 0, res.UnreadCount)
+		assert.Contains(t, dmMsg, "(Test)")
+		assert.NotContains(t, dmMsg, "Jump to message")
+		assert.NotContains(t, dmMsg, "sample reaction notification")
+		api.AssertNotCalled(t, "PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("both mode delivers inbox and bot dm", func(t *testing.T) {
+		p, api, _, _ := newTestPlugin(t, t0)
+		api.On("GetPreferencesForUser", "u-both").Return([]model.Preference{
+			makePref(PrefDeliveryMode, DeliveryBoth),
+		}, nil)
+		api.On("PublishWebSocketEvent", WSEventReactionNotified, mock.Anything, &model.WebsocketBroadcast{UserId: "u-both"}).Return()
+		api.On("GetDirectChannel", "bot-id", "u-both").Return(&model.Channel{Id: "dm-both"}, nil)
+		api.On("CreatePost", mock.AnythingOfType("*model.Post")).Return(&model.Post{Id: "dm-both-1"}, nil)
+
+		res, err := p.sendTestNotification("u-both")
+		require.NoError(t, err)
+		assert.True(t, res.SentInApp)
+		assert.True(t, res.SentDM)
+		assert.Equal(t, 1, res.UnreadCount)
+	})
+
+	t.Run("off mode returns guidance without sending", func(t *testing.T) {
+		p, api, _, _ := newTestPlugin(t, t0)
+		api.On("GetPreferencesForUser", "u-off").Return([]model.Preference{
+			makePref(PrefDeliveryMode, DeliveryOff),
+		}, nil)
+
+		res, err := p.sendTestNotification("u-off")
+		require.NoError(t, err)
+		assert.False(t, res.SentInApp)
+		assert.False(t, res.SentDM)
+		assert.Contains(t, res.Message, "currently off")
+		api.AssertNotCalled(t, "CreatePost", mock.Anything)
+		api.AssertNotCalled(t, "PublishWebSocketEvent", mock.Anything, mock.Anything, mock.Anything)
+	})
+}
+
 func TestHTTPAuthCSRFAndUserIsolation(t *testing.T) {
 	t0 := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
 	p, api, _, _ := newTestPlugin(t, t0)

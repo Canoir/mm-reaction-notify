@@ -57,6 +57,12 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 			return
 		}
 		p.handleClearInbox(w, userID)
+	case "/api/v1/inbox/test":
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+			return
+		}
+		p.handleTestInbox(w, userID)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	}
@@ -141,4 +147,28 @@ func (p *Plugin) handleClearInbox(w http.ResponseWriter, userID string) {
 		"items":        updated.Items,
 		"unread_count": 0,
 	})
+}
+
+func (p *Plugin) handleTestInbox(w http.ResponseWriter, userID string) {
+	claimed, err := p.store.TryClaimTestCooldown(userID)
+	if err != nil {
+		p.API.LogWarn("failed to check test notification cooldown", "user_id", userID, "err", err.Error())
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to send test notification"})
+		return
+	}
+	if !claimed {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{
+			"error": "Please wait 5 seconds before sending another test notification.",
+		})
+		return
+	}
+
+	res, err := p.sendTestNotification(userID)
+	if err != nil {
+		p.API.LogWarn("failed to send test notification", "user_id", userID, "err", err.Error())
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to send test notification"})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

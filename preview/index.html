@@ -545,6 +545,42 @@
       if (String(url).includes("/api/v1/inbox/clear")) {
         return { ok: true, status: 200, json: async () => ({ items: [], unread_count: 0 }) };
       }
+      if (String(url).includes("/api/v1/inbox/test")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => {
+            const testItem = {
+              id: `test-${Date.now()}`,
+              post_id: "",
+              channel_id: "reaction-notify-test",
+              channel_name: "test-preview",
+              channel_display_name: "Test Preview",
+              channel_type: "T",
+              team_name: "",
+              permalink: "",
+              reactor_id: "bot-rn",
+              reactor_username: "reaction-notify",
+              reactor_display_name: "Reaction Notifier",
+              emoji_name: "tada",
+              custom_emoji_id: "",
+              post_snippet: "This is a sample reaction notification to verify your settings.",
+              created_at: Date.now(),
+              read: false,
+              withdrawn: false,
+              is_test: true,
+            };
+            const items = [testItem, ...window.__mmReactionNotifyPreview.store.getSnapshot().items];
+            return {
+              sent_in_app: true,
+              sent_dm: false,
+              message: "Test notification sent.",
+              items,
+              unread_count: items.filter((i) => !i.read && !i.withdrawn).length,
+            };
+          },
+        };
+      }
       if (String(url).includes("/api/v1/inbox")) {
         if (mockMode === "error") {
           return { ok: false, status: 500, headers: new Headers() };

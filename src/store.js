@@ -38,12 +38,24 @@ export class ReactionInboxStore {
       loading: false,
       refreshing: false,
       mutating: false,
+      testing: false,
       error: null,
       refreshError: null,
+      notice: null,
       cleared: false,
       filter: "all",
       toasts: [],
     };
+  }
+
+  setNotice(message) {
+    this.emit({ notice: message ? String(message) : null });
+  }
+
+  clearNotice() {
+    if (this.state.notice !== null) {
+      this.emit({ notice: null });
+    }
   }
 
   subscribe(listener) {
@@ -272,7 +284,7 @@ export class ReactionInboxStore {
     if (this.state.items.length === 0) {
       return;
     }
-    this.emit({ mutating: true, refreshError: null });
+    this.emit({ mutating: true, refreshError: null, notice: null });
     try {
       await this.api.clearInbox();
       this.emit({
@@ -287,6 +299,47 @@ export class ReactionInboxStore {
       this.emit({
         mutating: false,
         refreshError: err?.message || "Could not clear reaction inbox. Try again.",
+      });
+    }
+  }
+
+  async sendTest() {
+    if (this.state.testing) {
+      return;
+    }
+    this.emit({ testing: true, refreshError: null, notice: null });
+    try {
+      const data = await this.api.sendTest();
+      const items = Array.isArray(data?.items)
+        ? data.items.slice(0, MAX_INBOX_ITEMS)
+        : this.state.items;
+      const unreadCount =
+        typeof data?.unread_count === "number" ? data.unread_count : computeUnread(items);
+
+      let nextToasts = this.state.toasts;
+      const newest = items[0];
+      if (data?.sent_in_app && newest?.is_test && newest.id) {
+        const reduxState = this.getReduxState();
+        if (this.toastFn(newest, reduxState, {})) {
+          const deduped = this.state.toasts.filter((t) => t.id !== newest.id);
+          nextToasts = [newest, ...deduped].slice(0, MAX_VISIBLE_TOASTS);
+        }
+      }
+
+      this.emit({
+        items,
+        unreadCount,
+        hasLoaded: true,
+        cleared: items.length > 0 ? false : this.state.cleared,
+        testing: false,
+        toasts: nextToasts,
+        refreshError: null,
+        notice: data?.message || "Test notification sent.",
+      });
+    } catch (err) {
+      this.emit({
+        testing: false,
+        refreshError: err?.message || "Could not send test notification. Try again.",
       });
     }
   }
