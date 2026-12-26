@@ -17,21 +17,53 @@ const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"
 const pluginId = manifest.id;
 const version = manifest.version;
 
+function resolveGoBinary() {
+  const localGo = path.join(process.env.HOME || "", ".local", "opt", "go", "bin", "go");
+  if (fs.existsSync(localGo)) {
+    return localGo;
+  }
+  return "go";
+}
+
 function stripImportsAndExports(source) {
   return source
     .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
-    .replace(/^\s*export\s+(?=(?:async\s+)?(?:const|let|var|function|class)\b)/gm, "");
+    .replace(/^\s*export\s+(?=(?:async\s+)?(?:const|let|var|function|class)\b)/gm, "")
+    .replace(/^\s*export\s*\{[^}]*\};?\s*$/gm, "");
 }
 
-// 1. Cross-compile Go server binaries (CGO_ENABLED=0)
-fs.mkdirSync(SERVER_DIST, { recursive: true });
-const goTargets = [
-  { goos: "linux", goarch: "amd64", out: path.join(SERVER_DIST, "plugin-linux-amd64") },
-  { goos: "linux", goarch: "arm64", out: path.join(SERVER_DIST, "plugin-linux-arm64") },
+function parseArchFlag(argv) {
+  let arch = "all";
+  for (const arg of argv) {
+    if (arg.startsWith("--arch=")) {
+      arch = arg.slice("--arch=".length).trim().toLowerCase();
+    } else if (arg === "--arch") {
+      throw new Error("Use --arch=amd64, --arch=arm64, or --arch=all");
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+  if (!["amd64", "arm64", "all"].includes(arch)) {
+    throw new Error(`Invalid --arch value '${arch}'. Expected amd64, arm64, or all.`);
+  }
+  return arch;
+}
+
+const selectedArch = parseArchFlag(process.argv.slice(2));
+const allTargets = [
+  { key: "linux-amd64", goos: "linux", goarch: "amd64", out: path.join(SERVER_DIST, "plugin-linux-amd64") },
+  { key: "linux-arm64", goos: "linux", goarch: "arm64", out: path.join(SERVER_DIST, "plugin-linux-arm64") },
 ];
+const goTargets = selectedArch === "all"
+  ? allTargets
+  : allTargets.filter((t) => t.goarch === selectedArch);
+
+// 1. Cross-compile Go server binaries (CGO_ENABLED=0)
+const goBin = resolveGoBinary();
+fs.mkdirSync(SERVER_DIST, { recursive: true });
 for (const target of goTargets) {
   execFileSync(
-    "go",
+    goBin,
     ["build", "-trimpath", "-ldflags=-s -w", "-o", target.out, "."],
     {
       cwd: SERVER_DIR,
@@ -80,16 +112,19 @@ try {
   fs.mkdirSync(path.join(stagePluginDir, "public"), { recursive: true });
   fs.mkdirSync(path.join(stagePluginDir, "assets"), { recursive: true });
 
-  fs.copyFileSync(path.join(PLUGIN_ROOT, "plugin.json"), path.join(stagePluginDir, "plugin.json"));
+  const stagedManifest = structuredClone(manifest);
+  const executables = {};
+  for (const target of goTargets) {
+    executables[target.key] = `server/dist/${path.basename(target.out)}`;
+    fs.copyFileSync(target.out, path.join(stagePluginDir, "server", "dist", path.basename(target.out)));
+  }
+  stagedManifest.server = { ...(stagedManifest.server || {}), executables };
+  fs.writeFileSync(
+    path.join(stagePluginDir, "plugin.json"),
+    `${JSON.stringify(stagedManifest, null, 2)}\n`,
+    "utf-8",
+  );
   fs.copyFileSync(BUNDLE_PATH, path.join(stagePluginDir, "webapp", "dist", "main.js"));
-  fs.copyFileSync(
-    path.join(SERVER_DIST, "plugin-linux-amd64"),
-    path.join(stagePluginDir, "server", "dist", "plugin-linux-amd64"),
-  );
-  fs.copyFileSync(
-    path.join(SERVER_DIST, "plugin-linux-arm64"),
-    path.join(stagePluginDir, "server", "dist", "plugin-linux-arm64"),
-  );
   fs.copyFileSync(
     path.join(PLUGIN_ROOT, "public", "app-bar-icon.svg"),
     path.join(stagePluginDir, "public", "app-bar-icon.svg"),
@@ -108,9 +143,11 @@ try {
       ok: true,
       pluginId,
       version,
+      arch: selectedArch,
       bundleBytes: fs.statSync(BUNDLE_PATH).size,
-      amd64Bytes: fs.statSync(path.join(SERVER_DIST, "plugin-linux-amd64")).size,
-      arm64Bytes: fs.statSync(path.join(SERVER_DIST, "plugin-linux-arm64")).size,
+      binaries: Object.fromEntries(
+        goTargets.map((target) => [target.key, fs.statSync(target.out).size]),
+      ),
       tarball: tarballPath,
       tarballBytes: fs.statSync(tarballPath).size,
     }),

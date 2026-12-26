@@ -21,7 +21,7 @@ import {
   shouldShowToastForEvent,
 } from "../src/preferences.js";
 import { formatRelativeTime, resolveEmojiDisplay } from "../src/emoji.js";
-import { isSafeInternalPermalink, requestJson } from "../src/api.js";
+import { isSafeInternalPermalink, readCsrfToken, requestJson } from "../src/api.js";
 import { ReactionInboxStore } from "../src/store.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -471,4 +471,46 @@ test("repository contains zero literal em dashes and passes public privacy hash 
       assert.equal(forbiddenTokenHashes.has(h), false, `Forbidden private identifier matched in ${rel}`);
     }
   }
+});
+
+test("readCsrfToken and requestJson attach X-CSRF-Token on mutating requests safely", async () => {
+  assert.equal(readCsrfToken(null), "");
+  assert.equal(readCsrfToken({ cookie: "X_MMCSRF=no; MMCSRF=rn_csrf_1" }), "rn_csrf_1");
+  assert.equal(readCsrfToken({ cookie: "MMCSRF=a%2Bb%3Dc" }), "a+b=c");
+  assert.equal(readCsrfToken({ cookie: "MMCSRF=%E0%A4%A" }), "%E0%A4%A");
+
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers });
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const doc = { cookie: "MMCSRF=rn_csrf_1" };
+
+  await requestJson("/plugins/x/api/v1/inbox", { method: "GET" }, { fetch: fakeFetch, document: doc });
+  assert.equal(calls[0].headers["X-Requested-With"], "XMLHttpRequest");
+  assert.equal(calls[0].headers["X-CSRF-Token"], undefined);
+
+  await requestJson(
+    "/plugins/x/api/v1/inbox/read",
+    { method: "POST", body: "{}" },
+    { fetch: fakeFetch, document: doc },
+  );
+  assert.equal(calls[1].headers["X-Requested-With"], "XMLHttpRequest");
+  assert.equal(calls[1].headers["X-CSRF-Token"], "rn_csrf_1");
+
+  await requestJson(
+    "/plugins/x/api/v1/inbox/read",
+    { method: "POST", body: "{}", headers: { "x-csrf-token": "override_tok" } },
+    { fetch: fakeFetch, document: doc },
+  );
+  assert.equal(calls[2].headers["x-csrf-token"], "override_tok");
+  assert.equal(calls[2].headers["X-CSRF-Token"], undefined);
+
+  doc.cookie = "";
+  await requestJson(
+    "/plugins/x/api/v1/inbox/clear",
+    { method: "POST", body: "{}" },
+    { fetch: fakeFetch, document: doc },
+  );
+  assert.equal(calls[3].headers["X-CSRF-Token"], undefined);
 });

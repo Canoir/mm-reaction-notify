@@ -56,6 +56,34 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function readCsrfToken(doc = typeof document !== "undefined" ? document : null) {
+  const rawCookie = doc && typeof doc.cookie === "string" ? doc.cookie : "";
+  if (!rawCookie) {
+    return "";
+  }
+  const parts = rawCookie.split(";");
+  for (const part of parts) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx <= 0) {
+      continue;
+    }
+    const key = part.slice(0, eqIdx).trim();
+    if (key !== "MMCSRF") {
+      continue;
+    }
+    const val = part.slice(eqIdx + 1).trim();
+    if (!val) {
+      return "";
+    }
+    try {
+      return decodeURIComponent(val);
+    } catch {
+      return val;
+    }
+  }
+  return "";
+}
+
 export async function requestJson(url, options = {}, deps = {}) {
   const fetchFn = deps.fetch || globalThis.fetch;
   if (typeof fetchFn !== "function") {
@@ -72,6 +100,14 @@ export async function requestJson(url, options = {}, deps = {}) {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
     ...(options.headers || {}),
   };
+  const hasCsrfHeader = Object.keys(headers).some((k) => k.toLowerCase() === "x-csrf-token");
+  if (!isRead && method !== "HEAD" && !hasCsrfHeader) {
+    const cookieDoc = deps.document !== undefined ? deps.document : (typeof document !== "undefined" ? document : null);
+    const csrf = readCsrfToken(cookieDoc);
+    if (csrf) {
+      headers["X-CSRF-Token"] = csrf;
+    }
+  }
 
   let lastError = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
